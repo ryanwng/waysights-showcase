@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Waysights AI Assistant</title>
+    <!-- Modern Typography -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Inter:wght@400;500&display=swap"
+        rel="stylesheet">
+    <!-- Leaflet CSS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --panel-bg: rgba(20, 25, 37, 0.7);
+            --border: rgba(255, 255, 255, 0.08);
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --user-msg: rgba(99, 102, 241, 0.15);
+            --bot-msg: rgba(255, 255, 255, 0.03);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            background-image:
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.1) 0px, transparent 50%);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 2rem;
+        }
+
+        /* Glassmorphism App Container */
+        .app-container {
+            display: flex;
+            width: 100%;
+            max-width: 1200px;
+            height: 90vh;
+            gap: 2rem;
+        }
+
+        .chat-section {
+            flex: 1;
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transition: transform 0.3s ease;
+        }
+
+        /* Header */
+        .header {
+            padding: 1.5rem 2rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .header h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background-color: #10b981;
+            border-radius: 50%;
+            box-shadow: 0 0 12px #10b981;
+            animation: pulse 2s infinite;
+        }
+
+        /* Settings Bar */
+        .settings-bar {
+            padding: 1rem 2rem;
+            display: flex;
+            gap: 1rem;
+            border-bottom: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .input-group {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .input-group label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .config-input {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .config-input:focus {
+            border-color: var(--primary);
+        }
+
+        /* Chat Area */
+        .messages {
+            flex: 1;
+            padding: 2rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            scroll-behavior: smooth;
+        }
+
+        .messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .messages::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 6px;
+        }
+
+        .msg-container {
+            display: flex;
+            flex-direction: column;
+            max-width: 85%;
+            animation: slideIn 0.3s ease-out forwards;
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        .msg-container.user {
+            align-self: flex-end;
+        }
+
+        .msg-container.bot {
+            align-self: flex-start;
+        }
+
+        .msg-bubble {
+            padding: 1rem 1.25rem;
+            border-radius: 18px;
+            font-size: 0.95rem;
+            line-height: 1.5;
+            position: relative;
+        }
+
+        .user .msg-bubble {
+            background: var(--user-msg);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-bottom-right-radius: 4px;
+            color: #e0e7ff;
+        }
+
+        .bot .msg-bubble {
+            background: var(--bot-msg);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+
+        /* Input Area */
+        .input-area {
+            padding: 1.5rem 2rem;
+            border-top: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.01);
+            position: relative;
+        }
+
+        .chat-form {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .chat-input {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            color: white;
+            font-family: inherit;
+            font-size: 0.95rem;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .chat-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+        }
+
+        .send-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 0 1.5rem;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .send-btn:hover {
+            background: var(--primary-hover);
+            transform: translateY(-1px);
+        }
+
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Map Details Panel */
+        .route-details {
+            padding: 1.25rem;
+            background: rgba(0, 0, 0, 0.4);
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            max-height: 35vh;
+            overflow-y: auto;
+        }
+
+        .route-details::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .route-details::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 6px;
+        }
+
+        .route-details-title {
+            font-weight: 600;
+            color: var(--primary);
+            font-size: 1rem;
+        }
+
+        .route-metrics {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .route-endpoints {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 0.8rem;
+            opacity: 0.85;
+        }
+
+        .gmaps-btn {
+            display: inline-block;
+            margin-top: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: rgba(99, 102, 241, 0.15);
+            color: #818cf8;
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 8px;
+            text-decoration: none;
+            text-align: center;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .gmaps-btn:hover {
+            background: rgba(99, 102, 241, 0.25);
+            color: #a5b4fc;
+        }
+
+        /* Map Section (PoC MVP) */
+        .map-section {
+            width: 400px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            display: none;
+            /* Hidden until data is mapped */
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        @media (max-width: 900px) {
+            .app-container {
+                flex-direction: column;
+            }
+
+            .map-section {
+                width: 100%;
+                height: 300px;
+            }
+        }
+
+        .map-header {
+            padding: 1.25rem;
+            border-bottom: 1px solid var(--border);
+            font-family: 'Outfit', sans-serif;
+            font-weight: 500;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        #map {
+            flex: 1;
+            width: 100%;
+            background: #111;
+        }
+
+        .poc-badge {
+            font-size: 0.7rem;
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+            padding: 2px 8px;
+            border-radius: 10px;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        /* Animations */
+        @keyframes slideIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+            }
+
+            70% {
+                box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        .loader {
+            display: inline-flex;
+            gap: 4px;
+        }
+
+        .loader span {
+            width: 6px;
+            height: 6px;
+            background: var(--text-muted);
+            border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+
+        .loader span:nth-child(1) {
+            animation-delay: -0.32s;
+        }
+
+        .loader span:nth-child(2) {
+            animation-delay: -0.16s;
+        }
+
+        @keyframes bounce {
+
+            0%,
+            80%,
+            100% {
+                transform: scale(0);
+            }
+
+            40% {
+                transform: scale(1);
+            }
+        }
+
+        /* Map Header Classes Extracted from Inline Styles */
+        .map-header-container {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .map-header-title-bar {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            align-items: center;
+        }
+
+        .map-header-toggles {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            width: 100%;
+            padding-top: 8px;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: #ccc;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .disclaimer-text {
+            font-size: 0.7rem;
+            color: #777;
+            font-style: italic;
+            line-height: 1.3;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="app-container">
+        <!-- Chat Interface -->
+        <main class="chat-section">
+            <header class="header">
+                <h1>Waysights Assistant <div class="status-dot"></div>
+                </h1>
+            </header>
+
+            <div class="settings-bar">
+                <div class="input-group">
+                    <label>Username</label>
+                    <input type="text" id="username" class="config-input" placeholder="e.g. Chris">
+                </div>
+            </div>
+
+            <div class="messages" id="messages">
+                <div class="msg-container bot" style="animation-delay: 0.1s;">
+                    <div class="msg-bubble">
+                        Hello! I am the Waysights Assistant. I can help with FAQs and look up your trip data if you
+                        enter your name above. How can I assist you?
+                    </div>
+                </div>
+            </div>
+
+            <div class="input-area">
+                <form class="chat-form" id="chatForm">
+                    <input type="text" id="messageInput" class="chat-input"
+                        placeholder="Ask about Waysights or your trips..." autocomplete="off">
+                    <button type="submit" class="send-btn" id="sendBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                </form>
+            </div>
+        </main>
+
+        <!-- MVP Map Interface -->
+        <aside class="map-section" id="mapSection">
+            <div class="map-header map-header-container">
+                <div class="map-header-title-bar">
+                    Route Visualizer
+                    <span class="poc-badge">OSM Integration</span>
+                </div>
+                <div class="map-header-toggles">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="toggleSigns" style="accent-color: #6366f1;">
+                        Show Signs
+                    </label>
+                    <div class="disclaimer-text">
+                        *Disclaimer: Infrastructure mapping relies on 3rd-party crowdsourced OpenStreetMap data. Sign
+                        locations are often incomplete and may not be accurate.
+                    </div>
+                </div>
+            </div>
+            <div id="map"></div>
+            <div id="routeDetails" class="route-details" style="display:none;"></div>
+        </aside>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        const chatForm = document.getElementById('chatForm');
+        const messageInput = document.getElementById('messageInput');
+        const messagesDiv = document.getElementById('messages');
+        const sendBtn = document.getElementById('sendBtn');
+        const usernameInput = document.getElementById('username');
+
+        let mapInstance = null;
+        let routeLayer = null;
+
+        // Initialize OSM Map Configuration
+        function initMap() {
+            document.getElementById('mapSection').style.display = 'flex';
+            if (mapInstance) return;
+
+            mapInstance = L.map('map').setView([43.20, -79.23], 12); // Default to St. Catharines
+
+            // OpenStreetMap Dark Theme Tiles via CARTO (Beautiful aesthetic fit)
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                maxZoom: 19
+            }).addTo(mapInstance);
+        }
+
+        // Cache for robust route handling
+        let routeLayerGroup = null;
+        let signsLayerGroup = null;
+        let currentMapBounds = null;
+        const colorPalette = ['#6366f1', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6'];
+
+        document.getElementById('toggleSigns').addEventListener('change', async (e) => {
+            if (e.target.checked) {
+                if (!mapInstance) return;
+                if (!signsLayerGroup) {
+                    signsLayerGroup = L.featureGroup().addTo(mapInstance);
+                } else {
+                    mapInstance.addLayer(signsLayerGroup);
+                }
+
+                // If a route is already mapped but signs haven't been fetched yet
+                if (currentMapBounds && signsLayerGroup.getLayers().length === 0) {
+                    await fetchAndMapSigns(currentMapBounds);
+                }
+            } else {
+                if (mapInstance && signsLayerGroup) {
+                    mapInstance.removeLayer(signsLayerGroup);
+                }
+            }
+        });
+
+        // Utility for aggressively caching all structural map API requests (Nominatim, OSRM, Overpass)
+        async function fetchWithCache(url, cacheKey) {
+            try {
+                const cached = localStorage.getItem(cacheKey);
+                if (cached) return JSON.parse(cached);
+            } catch (e) { } // Ignore localStorage parsing issues
+
+            const res = await fetch(url);
+            const data = await res.json();
+
+            if (data) {
+                try {
+                    localStorage.setItem(cacheKey, JSON.stringify(data));
+                } catch (e) {
+                    console.warn("Local storage full. Clearing Map API caches...");
+                    localStorage.clear();
+                }
+            }
+            return data;
+        }
+
+        // Geocoding wrapper taking Address string -> [lon, lat] via Nominatim with multi-stage fallback
+        async function geocode(address) {
+            try {
+                // Strip complex Canadian postal codes (e.g. T3H 2K8) which occasionally confuse OSM 
+                let queryAddress = address.replace(/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/gi, '').trim();
+                // Fix double spaces and commas which Nominatim hates
+                queryAddress = queryAddress.replace(/,\s*,/g, ',').replace(/\s{2,}/g, ' ').trim();
+
+                const search = async (q) => {
+                    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`;
+                    return await fetchWithCache(url, 'geocode_' + q);
+                };
+
+                let data = await search(queryAddress);
+
+                // Fallback Algorithm if exact address fails
+                if (!data || data.length === 0) {
+                    console.log("Geocode strict match failed, attempting fallback...", queryAddress);
+                    // Drop strict unit/apartment numbers (e.g. "Apt 4, " or "#10 - ")
+                    let fallbackAddress = queryAddress.replace(/^.*?[#,-]\s*/, '').trim();
+                    if (fallbackAddress !== queryAddress) {
+                        data = await search(fallbackAddress);
+                    }
+                    
+                    // Final fallback: remove civic number entirely to at least get the street mapped correctly
+                    if (!data || data.length === 0) {
+                        fallbackAddress = fallbackAddress.replace(/^\d+\s+/, '');
+                        data = await search(fallbackAddress);
+                    }
+                }
+
+                if (data && data.length > 0) {
+                    return [parseFloat(data[0].lon), parseFloat(data[0].lat)];
+                } else {
+                    console.error("Geocoding completely failed for:", address);
+                }
+            } catch (e) { console.error('Geocode error', e); }
+            return null;
+        }
+
+        // Fetch snapped road route via OSRM API
+        async function getOSRMRoute(startCoords, endCoords) {
+            try {
+                const url = `https://router.project-osrm.org/route/v1/driving/${startCoords[0]},${startCoords[1]};${endCoords[0]},${endCoords[1]}?geometries=geojson`;
+                const cacheKey = `osrm_${startCoords[0]},${startCoords[1]}_${endCoords[0]},${endCoords[1]}`;
+                const data = await fetchWithCache(url, cacheKey);
+                if (data && data.routes && data.routes.length > 0) {
+                    return data.routes[0];
+                }
+            } catch (e) { console.error('OSRM error', e); }
+            return null;
+        }
+
+        async function mapRealRoutes(routesArray) {
+            initMap();
+
+            const detailsDiv = document.getElementById('routeDetails');
+            detailsDiv.innerHTML = '';
+            detailsDiv.style.display = 'none';
+
+            if (routeLayerGroup) mapInstance.removeLayer(routeLayerGroup);
+            routeLayerGroup = L.featureGroup().addTo(mapInstance);
+
+            if (signsLayerGroup) {
+                signsLayerGroup.clearLayers();
+            } else {
+                signsLayerGroup = L.featureGroup();
+                if (document.getElementById('toggleSigns').checked) {
+                    signsLayerGroup.addTo(mapInstance);
+                }
+            }
+
+            // Map the first 3 routes to ensure rapid rendering and respect API rate limit constraints
+            const routesToMap = routesArray.slice(0, 3);
+
+            for (let i = 0; i < routesToMap.length; i++) {
+                const route = routesToMap[i];
+                try {
+                    // Respect Nominatim 1req/sec constraint
+                    const startCoords = await geocode(route.start);
+                    await new Promise(r => setTimeout(r, 1100));
+                    const endCoords = await geocode(route.end);
+                    await new Promise(r => setTimeout(r, 1100));
+
+                    if (startCoords && endCoords) {
+                        const routeData = await getOSRMRoute(startCoords, endCoords);
+                        if (routeData) {
+                            const layer = L.geoJSON(routeData.geometry, {
+                                style: {
+                                    color: colorPalette[i % colorPalette.length],
+                                    weight: 5,
+                                    opacity: 0.9,
+                                    lineCap: 'round',
+                                    lineJoin: 'round'
+                                }
+                            });
+
+                            // Format Distance and Duration
+                            const distMeters = routeData.distance;
+                            const distanceText = distMeters >= 1000 ? (distMeters / 1000).toFixed(1) + ' km' : Math.round(distMeters) + ' m';
+                            const durationText = Math.round(routeData.duration / 60) + ' min';
+
+                            // Google Maps native link using exact addresses and driving mode
+                            const gmapsLink = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${encodeURIComponent(route.start)}&destination=${encodeURIComponent(route.end)}`;
+
+                            routeLayerGroup.addLayer(layer);
+                            
+                            // Visual A-to-B routing direction markers
+                            const startMarker = L.marker([startCoords[1], startCoords[0]], {
+                                icon: L.divIcon({ html: '<div style="background: #10b981; color: white; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-family: Inter, sans-serif; font-weight: 800; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.5);">A</div>', className: '', iconSize: [24, 24], iconAnchor: [12, 12] })
+                            }).bindPopup(`<div style="font-family:'Inter', sans-serif;"><b>Start 🟢</b><hr style="margin:4px 0;">${route.start}</div>`);
+                            
+                            const endMarker = L.marker([endCoords[1], endCoords[0]], {
+                                icon: L.divIcon({ html: '<div style="background: #f43f5e; color: white; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-family: Inter, sans-serif; font-weight: 800; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.5);">B</div>', className: '', iconSize: [24, 24], iconAnchor: [12, 12] })
+                            }).bindPopup(`<div style="font-family:'Inter', sans-serif;"><b>End 🔴</b><hr style="margin:4px 0;">${route.end}</div>`);
+                            
+                            routeLayerGroup.addLayer(startMarker);
+                            routeLayerGroup.addLayer(endMarker);
+                            
+                            const bounds = routeLayerGroup.getBounds();
+                            currentMapBounds = bounds; // Update global state
+                            mapInstance.fitBounds(bounds, { padding: [40, 40] });
+
+                            // Populate persistent info panel
+                            detailsDiv.style.display = 'flex';
+                            detailsDiv.innerHTML += `
+                                <div style="margin-bottom: ${i === routesToMap.length - 1 ? '0' : '1rem'}; border-bottom: ${i === routesToMap.length - 1 ? 'none' : '1px solid var(--border)'}; padding-bottom: ${i === routesToMap.length - 1 ? '0' : '1rem'};">
+                                    <div class="route-details-title">${route.name}</div>
+                                    <div class="route-metrics">🚗 ${distanceText} • ⏱️ ${durationText} drive</div>
+                                    <div class="route-endpoints">
+                                        <span><b>Start:</b> ${route.start}</span>
+                                        <span><b>End:</b> ${route.end}</span>
+                                    </div>
+                                    <a href="${gmapsLink}" target="_blank" class="gmaps-btn">📍 Open Route in Google Maps</a>
+                                </div>
+                            `;
+
+                        }
+                    }
+                } catch (e) {
+                    console.error("Mapping error for", route.name, e);
+                }
+            }
+
+            // Only fetch signs proactively if the user actually has the toggle checked
+            if (currentMapBounds && document.getElementById('toggleSigns').checked && signsLayerGroup) {
+                await fetchAndMapSigns(currentMapBounds);
+            }
+        }
+
+        // Live Overpass query to find existing physical stop/traffic signs along the route limits
+        async function fetchAndMapSigns(bounds) {
+            try {
+                // Buffer the bounding box to capture nearby signs
+                const s = bounds.getSouth() - 0.002;
+                const n = bounds.getNorth() + 0.002;
+                const w = bounds.getWest() - 0.002;
+                const e = bounds.getEast() + 0.002;
+
+                // Cache key prevents re-hitting Overpass API for exact identical route bounds
+                const cacheKey = `signs_${s.toFixed(3)}_${n.toFixed(3)}_${w.toFixed(3)}_${e.toFixed(3)}`;
+
+                const query = `
+                    [out:json][timeout:10];
+                    (
+                      node["traffic_sign"](${s},${w},${n},${e});
+                      node["highway"="stop"](${s},${w},${n},${e});
+                      node["highway"="give_way"](${s},${w},${n},${e});
+                      node["highway"="speed_camera"](${s},${w},${n},${e});
+                      node["highway"="crossing"](${s},${w},${n},${e});
+                      node["railway"="level_crossing"](${s},${w},${n},${e});
+                      node["amenity"="parking"](${s},${w},${n},${e});
+                    );
+                    out body;
+                `;
+
+                const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+                const data = await fetchWithCache(url, cacheKey);
+
+                if (data && data.elements) {
+                    data.elements.forEach(node => {
+                        let signType = node.tags.traffic_sign || node.tags.highway || node.tags.railway || node.tags.amenity || "Sign";
+                        let emoji = '🪧'; // Default
+
+                        if (signType.includes('stop')) emoji = '🛑';
+                        else if (signType.includes('give_way') || signType.includes('yield')) emoji = '⚠️';
+                        else if (signType.includes('speed_limit') || signType.includes('Max')) emoji = '🔢';
+                        else if (signType.includes('parking') || signType.includes('no_parking')) emoji = '🅿️';
+                        else if (signType.includes('crossing')) emoji = '🚸';
+                        else emoji = '🪧';
+
+                        const customIcon = L.divIcon({
+                            html: `<div style="font-size: 1.4rem; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.6)); text-align:center;">${emoji}</div>`,
+                            className: '',
+                            iconSize: [28, 28],
+                            iconAnchor: [14, 14]
+                        });
+
+                        const marker = L.marker([node.lat, node.lon], { icon: customIcon });
+                        marker.bindPopup(`
+                            <div style="font-family:'Inter', sans-serif; color: #111;">
+                                <strong style="font-size:1.05rem;">Mapped Infrastructure</strong><br>
+                                <hr style="margin:6px 0;">
+                                <span style="text-transform: capitalize; font-size: 0.9em; color: #555;"><b>Asset Type:</b> ${signType.replace(/_/g, ' ')}</span>
+                            </div>
+                        `);
+                        if (signsLayerGroup) {
+                            signsLayerGroup.addLayer(marker);
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error("Overpass sign fetch error:", err);
+            }
+        }
+
+        function createMessageElement(text, sender) {
+            const container = document.createElement('div');
+            container.className = `msg-container ${sender}`;
+
+            const bubble = document.createElement('div');
+            bubble.className = 'msg-bubble';
+
+            // Format markdown bolding and line breaks
+            let formattedText = text;
+            formattedText = formattedText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            formattedText = formattedText.replace(/\*(.*?)\*/g, '<em>$1</em>');
+            formattedText = formattedText.replace(/\n/g, '<br>');
+
+            bubble.innerHTML = formattedText;
+            container.appendChild(bubble);
+            return container;
+        }
+
+        function scrollToBottom() {
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (!text) return;
+
+            // Add User Message
+            messagesDiv.appendChild(createMessageElement(text, 'user'));
+            messageInput.value = '';
+            scrollToBottom();
+
+            // Add Loading State
+            const loaderId = 'loader-' + Date.now();
+            const loaderContainer = document.createElement('div');
+            loaderContainer.className = `msg-container bot`;
+            loaderContainer.id = loaderId;
+            loaderContainer.innerHTML = `
+                <div class="msg-bubble">
+                    <div class="loader"><span></span><span></span><span></span></div>
+                </div>
+            `;
+            messagesDiv.appendChild(loaderContainer);
+            scrollToBottom();
+
+            sendBtn.disabled = true;
+
+            const payload = {
+                user_name: usernameInput.value.trim(),
+                message: text,
+                tag: 'trip'
+            };
+
+            try {
+                // Fetch from FastAPI backend
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                document.getElementById(loaderId).remove();
+
+                if (!response.ok) throw new Error('Network error');
+
+                const data = await response.json();
+                let botReply = data.answer || '[No Answer]';
+
+                // Parse AI's invisible MAP_ROUTE tag to find exact requested route
+                const mapRegex = /\[MAP_ROUTE:\s*(.+?)\]/i;
+                const match = botReply.match(mapRegex);
+                let routesToMap = [];
+
+                if (match) {
+                    // Remove the backend tag so the user doesn't see it
+                    botReply = botReply.replace(match[0], '').trim();
+                    const routeName = match[1].trim();
+
+                    if (data.routes) {
+                        const specificRoute = data.routes.find(r => r.name.toLowerCase() === routeName.toLowerCase());
+                        if (specificRoute) {
+                            routesToMap = [specificRoute];
+                        }
+                    }
+                }
+
+                messagesDiv.appendChild(createMessageElement(botReply, 'bot'));
+
+                // Attempt to show map based on response content 
+                const textLower = botReply.toLowerCase();
+                if (routesToMap.length > 0) {
+                    mapRealRoutes(routesToMap);
+                } else if ((textLower.includes('map') || textLower.includes('visual')) && data.routes && data.routes.length > 0) {
+                    // Critical Ratelimit Fallback: Reduced exact payload to 1 to preserve Nominatim + Overpass quotas
+                    mapRealRoutes(data.routes.slice(0, 1));
+                }
+
+            } catch (error) {
+                document.getElementById(loaderId).remove();
+                messagesDiv.appendChild(createMessageElement(`Error connecting to API: ${error.message}`, 'bot'));
+            }
+
+            sendBtn.disabled = false;
+            scrollToBottom();
+            messageInput.focus();
+        });
+    </script>
+</body>
+
+</html>

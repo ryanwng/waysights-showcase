@@ -1,0 +1,7 @@
+.env
+__pycache__/
+venv/
+chroma_db/
+faq_pdfs/
+data/
+*.csv

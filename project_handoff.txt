@@ -1,0 +1,58 @@
+# Waysights Project Handoff Documentation
+
+## 1. Executive Summary
+Waysights is a full-stack AI-powered conversational application designed to help users interact with localized company data and their specific travel routes. It pairs a sophisticated Retrieval-Augmented Generation (RAG) backend with a dynamically styled JavaScript mapping frontend. When users prompt the AI, it retrieves knowledge from a ChromaDB vector store and correlates it with CSV-based tabular data to provide contextual responses and generate map visualization cues.
+
+## 2. Core Technologies
+- **Backend**: Python 3.10+, FastAPI (serves the application and API endpoints).
+- **AI Models**: Google GenAI SDK (uses Google's Gemini models for both chat completion and text embeddings).
+- **Vector Database**: ChromaDB (stores embeddings locally).
+- **Frontend**: Vanilla HTML/JS styled with custom glassmorphism CSS. 
+- **Mapping Infrastructure**: Leaflet.js (map rendering), Nominatim / OpenStreetMap (geocoding), OSRM (route snapping), and Overpass API (infrastructure data like signs).
+
+## 3. Architecture Deep-Dive
+
+### 3.1 Ingestion & Vector Database (`ingest.py`)
+To prevent hallucination, the bot relies on a knowledge base created from PDF documents placed in `faq_pdfs/`. 
+- `ingest.py` reads these PDFs, chunks them strategically using `RecursiveCharacterTextSplitter`, and embeds the chunks into numeric vectors using Gemini's embedding model.
+- These vectors are stored persistently in `./chroma_db` (inside the `waysights_faq` collection).
+- This is a run-once or run-on-update process. The FastApi server reads from this database, so it must exist before booting the server.
+
+### 3.2 Chatbot Backend (`main.py`)
+This is the core FastAPI server application. 
+- The `WaysightsAssistant` class initializes both the Gemini client and the Chroma persistent client.
+- When a user submits a chat via `POST /chat`, their message is simultaneously sent to ChromaDB to retrieve the most semantically relevant text from the PDFs.
+- A system prompt restricts the AI from making up facts and commands it to trigger the mapping visualization when appropriately asked (by appending `[MAP_ROUTE: exact_route_name]` to its response).
+
+### 3.3 Dynamic CSV Data Retrieval
+Instead of dumping an entire database into the AI's context (which exhauts tokens rapidly), data is sourced by matching the username and tag.
+- The user declares a `tag` (defaults to 'trip') and their name in the UI. 
+- `main.py` dynamically parses `data/{tag}.csv` using `csv.DictReader`.
+- Only the specific rows matching the user's name are passed to the AI in real-time, allowing highly personalized context.
+
+### 3.4 Mapping Visualizer Frontend (`index.html`)
+The frontend is a single-page chat interface that parses incoming API messages. 
+- If the AI returns the hidden `[MAP_ROUTE: name]` tag, the UI strips this tag so the user doesn't see it, extracts the specific route's data, and triggers `mapRealRoutes()`.
+- **Geocoding**: `Nominatim` translates textual start/end addresses into `[longitude, latitude]` coordinates.
+- **Routing**: `OSRM API` draws snapped road paths between these coordinates.
+- **Signs mapping**: An Overpass API query fetches active sign data (Stop signs, Speed limits) bounding the route limits when toggled.
+
+## 4. How to Run the Application
+
+### Setup Environment
+1. Ensure Python 3.10+ is installed and configured.
+2. Initialize virtual environment: `python -m venv venv` and activate it.
+3. Install reqs: `pip install fastapi uvicorn pydantic python-dotenv google-genai chromadb pypdf langchain-text-splitters`
+4. Store your Gemini key in an `.env` file (`GEMINI_API_KEY=your_key_here`).
+
+### Execution
+1. Drop any required knowledge PDFs into the `faq_pdfs/` folder.
+2. Run database initialization: `python ingest.py`
+3. Map internal CSVs (e.g. ensure `v_tokens_with_route_and_user(in).csv` is aligned with `main.py` routing logic or rename it to `trip.csv` under `/data`).
+4. Boot the server: `python main.py` or run natively `uvicorn main:app --reload`.
+5. Access the application over browser at `http://localhost:8000`.
+
+## 5. Ongoing / Future Handoff Notes
+- **Rate Limits**: The application leverages external free-tier APIs (Nominatim, Overpass, OSRM). An aggressive `localStorage` caching mechanism exists in the frontend to limit repetitive network requests for the same map bounds.
+- **Google Maps Integration**: For convenience, routes generate a direct Google Maps URL utilizing the Driving mode constraint.
+- **Model Versions**: It is crucial that the models targeted in `main.py` and `ingest.py` match the capabilities of the Google GenAI layer used. Deprecated models will cause HTTP 503 or 404 errors during runtime.
